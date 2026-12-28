@@ -1,0 +1,18 @@
+export const colors = {
+  paper: '#F6F1E7',
+  white: '#FFFFFF',
+  ink: '#142B2D',
+  muted: '#5F6865',
+  teal: '#167B72',
+  tealDark: '#10544F',
+  tealLight: '#CAE3DC',
+  mint: '#BFDCD5',
+  sand: '#F1DDB7',
+  coral: '#FF5B63',
+  coralLight: '#FFD8D4',
+  lavender: '#DDDDFB',
+  navy: '#18364B',
+  red: '#B64A4A',
+  redLight: '#F8EAEA',
+  border: '#E6E8E3',
+};
