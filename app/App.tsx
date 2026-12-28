@@ -24,7 +24,13 @@ import { colors } from './src/theme';
 import { matchCards, MatchCard, Profile, SkinType } from './src/data';
 import { evaluateCard } from './src/rules';
 
-const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const EXPLICIT_API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+const IS_GITHUB_PAGES = Platform.OS === 'web'
+  && typeof window !== 'undefined'
+  && window.location.hostname.endsWith('github.io');
+const API_URL = EXPLICIT_API_URL || (IS_GITHUB_PAGES ? '' : 'http://127.0.0.1:8000');
+const DEMO_EMAIL = 'demo@dermai.local';
+const DEMO_PASSWORD = 'DermAI-Demo-2026';
 
 type Screen =
   | 'auth'
@@ -130,6 +136,13 @@ export default function App() {
         if (token) setScreen('welcome');
       })
       .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (IS_GITHUB_PAGES) {
+      setAuthEmail(DEMO_EMAIL);
+      setAuthPassword(DEMO_PASSWORD);
+    }
   }, []);
 
   useEffect(() => {
@@ -251,6 +264,17 @@ export default function App() {
       setAuthMessage('Usa un correo válido y una contraseña de al menos 8 caracteres.');
       return;
     }
+    if (IS_GITHUB_PAGES) {
+      if (authEmail.trim().toLowerCase() !== DEMO_EMAIL || authPassword !== DEMO_PASSWORD) {
+        setAuthMessage('En GitHub Pages usa el correo y la contraseña de demostración que aparecen debajo.');
+        return;
+      }
+      await sessionStore.set('dermai_auth_token', 'github-pages-demo-session');
+      await sessionStore.set('dermai_user_email', DEMO_EMAIL);
+      setAuthPassword('');
+      setScreen('welcome');
+      return;
+    }
     try {
       const response = await fetch(`${API_URL}/auth/${authMode === 'register' ? 'register' : 'login'}`, {
         method: 'POST',
@@ -283,6 +307,14 @@ export default function App() {
         <Text style={styles.authCopy}>
           Tus datos se guardan con controles de privacidad. Nunca compartimos tus resultados automáticamente.
         </Text>
+        {IS_GITHUB_PAGES ? (
+          <View style={styles.authMessage}>
+            <Ionicons name="shield-checkmark" size={18} color={colors.teal} />
+            <Text style={styles.authMessageText}>
+              Acceso demo: {DEMO_EMAIL} / {DEMO_PASSWORD}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.inputLabel}>Correo electrónico</Text>
         <TextInput
           value={authEmail}
