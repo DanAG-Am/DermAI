@@ -1,0 +1,10 @@
+services:
+  - type: web
+    runtime: docker
+    name: dermai-api
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DERMAI_DATABASE_URL
+        sync: false

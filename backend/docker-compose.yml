@@ -3,3 +3,10 @@ services:
     build: .
     ports:
       - "8000:8000"
+    environment:
+      DERMAI_DATABASE_URL: sqlite:///./data/dermai.db
+    volumes:
+      - dermai-data:/app/data
+
+volumes:
+  dermai-data:

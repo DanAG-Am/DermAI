@@ -10,10 +10,12 @@ from pypdf import PdfReader
 import hashlib
 import hmac
 import secrets
-import sqlite3
-import os
 from fastapi import Header
 from datetime import date
+from sqlalchemy import delete, insert, select
+from sqlalchemy.exc import IntegrityError
+
+from app.database import engine, init_db, sessions, users
 
 app = FastAPI(
     title="DermAI API",
@@ -28,39 +30,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-DB_PATH = os.getenv("DERMAI_DB", str(os.path.join(os.path.dirname(__file__), "..", "dermai.db")))
-
-
-def db_connect():
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
-    return connection
-
-
-def init_db():
-    with db_connect() as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id TEXT PRIMARY KEY,
-                email TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-                token TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY(user_id) REFERENCES users(id)
-            )
-            """
-        )
-
 
 init_db()
 
@@ -201,16 +170,19 @@ def register(request: AuthRequest):
     token = secrets.token_urlsafe(32)
     created_at = date.today().isoformat()
     try:
-        with db_connect() as connection:
-            connection.execute(
-                "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                (user_id, email, password_hash, created_at),
-            )
-            connection.execute(
-                "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
-                (token, user_id, created_at),
-            )
-    except sqlite3.IntegrityError:
+        with engine.begin() as connection:
+            connection.execute(insert(users).values(
+                id=user_id,
+                email=email,
+                password_hash=password_hash,
+                created_at=created_at,
+            ))
+            connection.execute(insert(sessions).values(
+                token=token,
+                user_id=user_id,
+                created_at=created_at,
+            ))
+    except IntegrityError:
         raise HTTPException(status_code=409, detail="Este correo ya está registrado.")
     return {"token": token, "email": email, "user_id": user_id}
 
@@ -218,16 +190,17 @@ def register(request: AuthRequest):
 @app.post("/auth/login")
 def login(request: AuthRequest):
     email = request.email.strip().lower()
-    with db_connect() as connection:
-        user = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    with engine.connect() as connection:
+        user = connection.execute(select(users).where(users.c.email == email)).mappings().first()
     if not user or not verify_password(request.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos.")
     token = secrets.token_urlsafe(32)
-    with db_connect() as connection:
-        connection.execute(
-            "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
-            (token, user["id"], date.today().isoformat()),
-        )
+    with engine.begin() as connection:
+        connection.execute(insert(sessions).values(
+            token=token,
+            user_id=user["id"],
+            created_at=date.today().isoformat(),
+        ))
     return {"token": token, "email": email, "user_id": user["id"]}
 
 
@@ -236,8 +209,8 @@ def logout(authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Sesión no válida.")
     token = authorization.removeprefix("Bearer ").strip()
-    with db_connect() as connection:
-        connection.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    with engine.begin() as connection:
+        connection.execute(delete(sessions).where(sessions.c.token == token))
     return {"logged_out": True}
 
 
